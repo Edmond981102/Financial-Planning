@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Plus, Trash2, Edit2, X, Check, Landmark, CreditCard as CreditCardIcon, ArrowLeftRight, Target } from 'lucide-react';
+import { Plus, Trash2, Edit2, X, Check, Landmark, CreditCard as CreditCardIcon, ArrowLeftRight, Target, Bookmark } from 'lucide-react';
 import { useFinanceStore } from '../store/useFinanceStore';
 import { formatCurrency, formatDate } from '../utils/formatters';
 import { getAccountBalance, getCreditCardOwed } from '../utils/calculations';
@@ -47,7 +47,7 @@ export default function Accounts() {
   const {
     accounts, transactions, addAccount, updateAccount, deleteAccount,
     creditCards, addCreditCard, updateCreditCard, deleteCreditCard,
-    addTransaction,
+    addTransaction, pinnedAccountBalances, setPinnedAccountBalance,
   } = useFinanceStore();
   const [showModal, setShowModal] = useState(false);
   const [editId, setEditId] = useState<string | null>(null);
@@ -89,6 +89,15 @@ export default function Accounts() {
     }
     return balances.reverse(); // align with newest-first display order
   })();
+
+  function togglePin(txId: string, balance: number, date: string) {
+    if (!viewingAccount) return;
+    const current = pinnedAccountBalances[viewingAccount.id];
+    setPinnedAccountBalance(
+      viewingAccount.id,
+      current?.txId === txId ? null : { txId, balance, date }
+    );
+  }
 
   function openAdd() {
     setForm(emptyForm);
@@ -551,6 +560,31 @@ export default function Accounts() {
               <h2 className="text-lg font-bold text-white">{viewingName} — Transactions</h2>
               <button onClick={() => setViewingId(null)} className="text-slate-400 hover:text-white"><X size={20} /></button>
             </div>
+
+            {/* Pinned reference banner */}
+            {viewingAccount && pinnedAccountBalances[viewingAccount.id] && (() => {
+              const pin = pinnedAccountBalances[viewingAccount.id];
+              return (
+                <div className="mb-4 px-3 py-2.5 rounded-xl bg-amber-500/10 border border-amber-500/25 flex items-center justify-between gap-3">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <Bookmark size={14} className="text-amber-400 shrink-0 fill-amber-400" />
+                    <div className="min-w-0">
+                      <div className="text-xs text-amber-400 font-medium">Pinned reference balance</div>
+                      <div className="text-sm font-bold text-amber-300">{formatCurrency(pin.balance)}</div>
+                      <div className="text-xs text-slate-500">{formatDate(pin.date)}</div>
+                    </div>
+                  </div>
+                  <button
+                    onClick={() => setPinnedAccountBalance(viewingAccount.id, null)}
+                    className="text-slate-500 hover:text-white p-1 shrink-0"
+                    title="Remove pin"
+                  >
+                    <X size={14} />
+                  </button>
+                </div>
+              );
+            })()}
+
             {viewingTransactions.length === 0 ? (
               <p className="text-slate-500 text-sm text-center py-10">No transactions linked to this account yet.</p>
             ) : (
@@ -558,8 +592,18 @@ export default function Accounts() {
                 {viewingTransactions.map((t, i) => {
                   const isCredit = t.type === 'income' || (t.type === 'transfer' && t.toAccountId === viewingId);
                   const runningBal = viewingRunningBalances ? viewingRunningBalances[i] : null;
+                  const pinned = viewingAccount && pinnedAccountBalances[viewingAccount.id]?.txId === t.id;
+                  const canPin = viewingAccount && runningBal !== null;
                   return (
-                    <div key={t.id} className="flex items-center justify-between gap-3 py-2.5 border-b border-slate-800 last:border-0">
+                    <div
+                      key={t.id}
+                      onClick={() => canPin && runningBal !== null && togglePin(t.id, runningBal, t.date)}
+                      className={`flex items-center justify-between gap-3 py-2.5 border-b last:border-0 transition-colors ${
+                        pinned
+                          ? 'border-amber-500/30 bg-amber-500/8 rounded-lg px-2 -mx-2 border-l-2 border-l-amber-400'
+                          : 'border-slate-800'
+                      } ${canPin ? 'cursor-pointer hover:bg-slate-800/50 rounded-lg px-2 -mx-2' : ''}`}
+                    >
                       <div className="flex items-center gap-2.5 min-w-0">
                         {t.type === 'transfer' && <ArrowLeftRight size={14} className="text-violet-400 shrink-0" />}
                         <div className="min-w-0">
@@ -567,15 +611,20 @@ export default function Accounts() {
                           <div className="text-xs text-slate-500">{formatDate(t.date)} · {t.category}</div>
                         </div>
                       </div>
-                      <div className="text-right shrink-0">
-                        <div className={`text-sm font-semibold ${isCredit ? 'text-emerald-400' : 'text-slate-300'}`}>
-                          {isCredit ? '+' : '-'}{formatCurrency(t.amount)}
-                        </div>
-                        {runningBal !== null && (
-                          <div className={`text-xs mt-0.5 ${runningBal < 0 ? 'text-rose-400/70' : 'text-slate-500'}`}>
-                            {formatCurrency(runningBal)}
+                      <div className="text-right shrink-0 flex items-center gap-2">
+                        {pinned && <Bookmark size={12} className="text-amber-400 fill-amber-400 shrink-0" />}
+                        <div>
+                          <div className={`text-sm font-semibold ${isCredit ? 'text-emerald-400' : 'text-slate-300'}`}>
+                            {isCredit ? '+' : '-'}{formatCurrency(t.amount)}
                           </div>
-                        )}
+                          {runningBal !== null && (
+                            <div className={`text-xs mt-0.5 font-medium ${
+                              pinned ? 'text-amber-400' : runningBal < 0 ? 'text-rose-400/70' : 'text-slate-500'
+                            }`}>
+                              {formatCurrency(runningBal)}
+                            </div>
+                          )}
+                        </div>
                       </div>
                     </div>
                   );

@@ -166,6 +166,7 @@ interface FinanceStore {
   // the current/forward-looking number is updated.
   incomeHistory: ProfileValueHistoryEntry[];
   expensesHistory: ProfileValueHistoryEntry[];
+  pinnedAccountBalances: Record<string, { txId: string; balance: number; date: string }>;
 
   setActiveView: (view: string) => void;
 
@@ -207,6 +208,7 @@ interface FinanceStore {
   recordNetWorthSnapshot: (value: number) => void;
 
   undoActivity: (entryId: string) => void;
+  setPinnedAccountBalance: (accountId: string, pin: { txId: string; balance: number; date: string } | null) => void;
 
   hydrateFromCloud: (data: SyncableState) => void;
   getSyncableState: () => SyncableState;
@@ -231,6 +233,7 @@ export interface SyncableState {
   incomeHistory: ProfileValueHistoryEntry[];
   expensesHistory: ProfileValueHistoryEntry[];
   onboardingComplete: boolean;
+  pinnedAccountBalances: Record<string, { txId: string; balance: number; date: string }>;
 }
 
 export const useFinanceStore = create<FinanceStore>()(
@@ -256,6 +259,7 @@ export const useFinanceStore = create<FinanceStore>()(
       netWorthHistory: [],
       incomeHistory: [],
       expensesHistory: [],
+      pinnedAccountBalances: {},
 
       setActiveView: (view) => set({ activeView: view }),
 
@@ -727,6 +731,12 @@ export const useFinanceStore = create<FinanceStore>()(
       reopenOnboarding: () => set({ onboardingComplete: false }),
       setMyrToSgdRate: (rate) => set({ myrToSgdRate: rate }),
       setUsdSgdRate: (rate) => set({ usdSgdRate: rate }),
+      setPinnedAccountBalance: (accountId, pin) =>
+        set((state) => ({
+          pinnedAccountBalances: pin === null
+            ? Object.fromEntries(Object.entries(state.pinnedAccountBalances).filter(([k]) => k !== accountId))
+            : { ...state.pinnedAccountBalances, [accountId]: pin },
+        })),
       recordNetWorthSnapshot: (value) =>
         set((state) => {
           const today = format(new Date(), 'yyyy-MM-dd');
@@ -745,6 +755,7 @@ export const useFinanceStore = create<FinanceStore>()(
         incomeHistory: data.incomeHistory ?? [],
         expensesHistory: data.expensesHistory ?? [],
         onboardingComplete: data.onboardingComplete ?? false,
+        pinnedAccountBalances: data.pinnedAccountBalances ?? {},
       })),
       getSyncableState: () => {
         const s = get();
@@ -767,6 +778,7 @@ export const useFinanceStore = create<FinanceStore>()(
           incomeHistory: s.incomeHistory,
           expensesHistory: s.expensesHistory,
           onboardingComplete: s.onboardingComplete,
+          pinnedAccountBalances: s.pinnedAccountBalances,
         };
       },
     }),
